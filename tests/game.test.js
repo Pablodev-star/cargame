@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CARS } from '../src/cars/catalog.js';
 import { PHYS } from '../src/game/car.js';
+import { goalText, goals, progress } from '../src/core/goals.js';
+import { save, trackKey } from '../src/core/save.js';
 import { STEP, Sim, dryRun } from '../src/game/sim.js';
 import { makeLayout } from '../src/track/layout.js';
 import { validateMap } from '../src/track/validate.js';
@@ -121,4 +123,35 @@ test('el ciclo de día varía y respeta las duraciones', () => {
 test('hay tres coches gratis y nombres únicos', () => {
   assert.equal(CARS.filter((c) => c.price === 0).length, 3);
   assert.equal(new Set(CARS.map((c) => c.name)).size, CARS.length);
+});
+
+test('la referencia de las medallas se termina incluso en mapas largos a 5 vueltas', () => {
+  // Circuito casi tan largo como permite el editor.
+  const nodes = Array.from({ length: 40 }, (_, i) => {
+    const a = (i / 40) * Math.PI * 2, r = 560 + 60 * Math.sin(a * 5);
+    return { x: Math.cos(a) * r, z: Math.sin(a) * r, h: 0 };
+  });
+  const map = { biome: 'meadow', seed: 3, nodes, items: [], flips: [], cuts: 0, start: { x: nodes[0].x, z: nodes[0].z } };
+  const { layout, problems } = validateMap(map);
+  assert.deepEqual(problems.filter((p) => p.level === 'error'), []);
+  assert.ok(layout.length > 3000);
+  const ref = dryRun(layout, { laps: 5, difficulty: 'hard', limit: 60 + (5 * layout.length) / 12 });
+  assert.ok(ref.ok && ref.time > 400, `ok=${ref.ok} t=${ref.time}`);
+});
+
+test('los récords de un mapa propio caducan con cualquier cambio de la pista', () => {
+  const m = { name: 'A', hour: 9, biome: 'meadow', seed: 1, nodes: [{ x: 0, z: 0 }], items: [], cuts: 0, start: { x: 0, z: 0 }, flips: [] };
+  assert.equal(trackKey(m), trackKey({ ...m, name: 'B', hour: 20 }));
+  for (const c of [{ biome: 'snow' }, { seed: 2 }, { cuts: 2 }, { start: { x: 5, z: 0 } }, { flips: [{ x: 1, z: 1 }] }, { nodes: [{ x: 1, z: 0 }] }]) assert.notEqual(trackKey(m), trackKey({ ...m, ...c }), Object.keys(c)[0]);
+});
+
+test('hay tres retos distintos, se cumplen una sola vez y se renuevan', () => {
+  const g = goals();
+  assert.equal(new Set(g.map((q) => q.t)).size, 3);
+  g.forEach((q) => assert.ok(goalText(q).length > 5 && q.r > 0));
+  const first = g[0];
+  assert.deepEqual(progress({ [first.t]: 999 }), [first]);
+  assert.deepEqual(progress({ [first.t]: 999 }), []);
+  assert.ok(!goals().includes(first));
+  assert.equal(save.goals.length, 3);
 });

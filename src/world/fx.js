@@ -121,10 +121,56 @@ export class Trail {
     this.g.attributes.position.needsUpdate = true;
     this.g.attributes.color.needsUpdate = true;
   }
+  /** El suelo se mueve y el coche no (planeta y expositor): arrastra la cola. */
+  drift(dx, dz, bend) {
+    for (let i = 1; i < this.pts.length; i++) {
+      const p = this.pts[i];
+      p.x += dx;
+      p.z += dz;
+      if (bend) p.y = this.y + Math.sqrt(Math.max(1, bend * bend - p.z * p.z)) - bend;
+    }
+    const [a, b] = this.pts;
+    if (a && (!b || Math.hypot(a.x - b.x, a.z - b.z) > 0.7)) this.pts.unshift({ ...a });
+  }
   dispose() {
     this.scene.remove(this.mesh);
     this.g.dispose();
     this.mesh.material.dispose();
+  }
+}
+
+/** Líneas de aire que pasan junto a la cámara al ir rápido. Solo adorno. */
+export class Streaks {
+  constructor(scene, n) {
+    this.n = n;
+    this.mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, fog: false });
+    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.035, 0.035, 1), this.mat, n);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+    this.p = Array.from({ length: n }, () => this.fresh({ z: -Math.random() * 50 }));
+    this.a = 0;
+  }
+  fresh(p) {
+    const a = Math.random() * 6.28, r = 5 + Math.random() * 6;
+    return Object.assign(p, { x: Math.cos(a) * r * 1.5, y: Math.sin(a) * r * 0.8 + 1.4, l: 2 + Math.random() * 4 });
+  }
+  update(dt, cam, k) {
+    this.a += (k - this.a) * (1 - Math.exp(-4 * dt));
+    this.mesh.visible = this.a > 0.02;
+    if (!this.mesh.visible) return;
+    this.mat.opacity = this.a * 0.34;
+    for (let i = 0; i < this.n; i++) {
+      const p = this.p[i];
+      p.z += dt * 74;
+      if (p.z > 2) {
+        this.fresh(p);
+        p.z = -46 - Math.random() * 14;
+      }
+      M.compose(P.set(p.x, p.y, p.z), Q.identity(), S.set(1, 1, p.l)).premultiply(cam.matrixWorld);
+      this.mesh.setMatrixAt(i, M);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 

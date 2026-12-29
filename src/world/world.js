@@ -2,13 +2,17 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng.js';
 import { skyAt } from './daycycle.js';
-import { Particles, Skids, Weather } from './fx.js';
-import { Kit, MAT } from './kit.js';
+import { Particles, Skids, Streaks, Weather } from './fx.js';
+import { Kit, MAT, WIND, groundShade } from './kit.js';
 import { DECOR, MOVER, PLANTING, PROP } from './models.js';
 import { Terrain } from './terrain.js';
 import { buildTrack } from './trackmesh.js';
 
+const s0 = (q) => [12, 22, 34][q];
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
+
+// Lo que se mece con el viento.
+const LEAFY = new Set(['tree', 'birch', 'bush', 'flowers', 'pine', 'palm', 'jungletree', 'fern', 'cloudtree', 'neontree', 'charred', 'umbrella']);
 
 export function pickWeather(L) {
   return new Rng(L.spec.seed).fork('clima').weighted(L.biome.weather);
@@ -35,6 +39,8 @@ export class World {
     this.sparks = new Particles(this.scene, quality ? 360 : 160, true);
     this.skids = new Skids(this.scene, 900, L.biome.id === 'snow' ? 0x5f74a8 : 0x2b2440);
     this.weather = new Weather(this.scene, weather, quality);
+    this.streaks = new Streaks(this.scene, s0(quality));
+    this.signal();
     this.t = 0;
   }
 
@@ -64,41 +70,30 @@ export class World {
   }
 
   dome() {
-    const s = this.sky;
-    const mat = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: {
-        top: { value: s.top }, mid: { value: s.mid }, low: { value: s.low }, sun: { value: s.sun },
-        dir: { value: this.sunDir }, stars: { value: s.stars ? 1 : s.night ? 0.85 : 0 }, moon: { value: s.night || s.stars ? 1 : 0 },
-        haze: { value: new THREE.Color(0xffffff) }, hazeAmt: { value: 0 },
-      },
-      vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position,1.); gl_Position.z = gl_Position.w*.99999; }',
-      fragmentShader: `
-        uniform vec3 top, mid, low, sun, dir, haze; uniform float stars, moon, hazeAmt; varying vec3 d;
-        float h3(vec3 p){ return fract(sin(dot(p, vec3(12.99,78.23,37.71))) * 43758.55); }
-        void main(){
-          vec3 n = normalize(d);
-          float y = max(n.y, 0.);
-          vec3 c = mix(low, mid, smoothstep(0., .2, y));
-          c = mix(c, top, smoothstep(.14, .72, y));
-          float a = dot(n, normalize(dir));
-          c += sun * (pow(max(a, 0.), 8.) * .22 + pow(max(a, 0.), 60.) * .3) * (1. - moon * .75);
-          float disc = smoothstep(moon > .5 ? .9975 : .9965, moon > .5 ? .9979 : .9972, a);
-          c = mix(c, moon > .5 ? vec3(1.,.97,.86) : mix(vec3(1.), sun, .25) * 1.15, disc);
-          if (stars > 0.) {
-            vec3 q = floor(n * 95.); vec3 f = fract(n * 95.) - .5;
-            float r = h3(q);
-            c += step(.985, r) * smoothstep(.34, .0, length(f)) * stars * smoothstep(.02, .3, n.y);
-          }
-          c = mix(c, haze, hazeAmt * (1. - .45 * y));
-          gl_FragColor = vec4(c, 1.);
-          #include <colorspace_fragment>
-        }`,
-    });
-    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(500, 24, 16), mat);
-    this.skyMesh.frustumCulled = false;
-    this.skyMesh.renderOrder = -10;
+    this.skyMesh = skyDome(this.sky, this.sunDir);
     this.scene.add(this.skyMesh);
+  }
+
+  /** Semáforo colgado del arco de salida: tres luces rojas y luego verde. */
+  signal() {
+    const m = this.L.main, k = new Kit(0.02);
+    k.box(5.6, 1.7, 0.5, 0x232a45, 0, 0, 0);
+    k.box(0.14, 1.4, 0.14, 0x232a45, -2, 1.4, 0);
+    k.box(0.14, 1.4, 0.14, 0x232a45, 2, 1.4, 0);
+    const g = k.mesh(false), p = m.at(m.length - 0.7);
+    g.position.set(p.x, p.y + 5.5, p.z);
+    g.rotation.y = Math.atan2(-p.tx, -p.tz);
+    const geo = new THREE.CylinderGeometry(0.56, 0.56, 0.2, 12).rotateX(Math.PI / 2);
+    this.lampsOn = [1.65, 0, -1.65].map((x) => {
+      const q = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x4a2430 }));
+      q.position.set(-x, 0, 0.3);
+      g.add(q);
+      return q;
+    });
+    this.scene.add(g);
+  }
+  setSignal(n, go = false) {
+    this.lampsOn.forEach((l, i) => l.material.color.setHex(go ? 0x3dff9a : i < n ? 0xff3b3b : 0x4a2430));
   }
 
   liquidMaterial(lava) {
@@ -203,7 +198,7 @@ export class World {
   }
 
   /** Dibuja muchas copias de un modelo con una sola llamada por material. */
-  instances(kit, list, shadow = true) {
+  instances(kit, list, shadow = true, mat = MAT.solid) {
     const out = [];
     const add = (geo, mat, cast) => {
       const im = new THREE.InstancedMesh(geo, mat, list.length);
@@ -214,7 +209,7 @@ export class World {
       this.scene.add(im);
       out.push(im);
     };
-    if (kit.p.length) add(kit.solid(), MAT.solid, shadow);
+    if (kit.p.length) add(groundShade(kit.solid()), mat, shadow);
     const g = kit.glow();
     if (g) add(g, MAT.glow, false);
     return out;
@@ -259,7 +254,7 @@ export class World {
         const ry = big ? Math.atan2(p.tz * sg, -p.tx * sg) : rng.range(0, 6.28);
         list.push({ x, y: name === 'sailboat' ? b.liquidLevel : y - 0.25 * s, z, ry, s });
       }
-      if (list.length) this.instances(kit, list, this.quality > 0);
+      if (list.length) this.instances(kit, list, this.quality > 0, LEAFY.has(name) ? MAT.windy : MAT.solid);
     }
     // Farolas: solo de noche iluminan, pero siempre dan ritmo a las rectas.
     if (b.id === 'city' || this.sky.night) this.lamps();
@@ -384,6 +379,7 @@ export class World {
 
   update(dt, focus, cam) {
     this.t += dt;
+    WIND.value = this.t;
     if (this.liqMat) this.liqMat.uniforms.t.value = this.t;
     this.sun.position.copy(focus).addScaledVector(this.lightDir, 130);
     this.sun.target.position.copy(focus);
@@ -417,6 +413,44 @@ export class World {
     });
     this.sun.shadow?.map?.dispose();
   }
+}
+
+/** Cúpula del cielo: degradado, sol o luna y estrellas. */
+export function skyDome(s, sunDir) {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: {
+      top: { value: s.top }, mid: { value: s.mid }, low: { value: s.low }, sun: { value: s.sun },
+      dir: { value: sunDir }, stars: { value: s.stars ? 1 : s.night ? 0.85 : 0 }, moon: { value: s.night || s.stars ? 1 : 0 },
+      haze: { value: new THREE.Color(0xffffff) }, hazeAmt: { value: 0 },
+    },
+    vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position,1.); gl_Position.z = gl_Position.w*.99999; }',
+    fragmentShader: `
+      uniform vec3 top, mid, low, sun, dir, haze; uniform float stars, moon, hazeAmt; varying vec3 d;
+      float h3(vec3 p){ return fract(sin(dot(p, vec3(12.99,78.23,37.71))) * 43758.55); }
+      void main(){
+        vec3 n = normalize(d);
+        float y = max(n.y, 0.);
+        vec3 c = mix(low, mid, smoothstep(0., .2, y));
+        c = mix(c, top, smoothstep(.14, .72, y));
+        float a = dot(n, normalize(dir));
+        c += sun * (pow(max(a, 0.), 8.) * .22 + pow(max(a, 0.), 60.) * .3) * (1. - moon * .75);
+        float disc = smoothstep(moon > .5 ? .9975 : .9965, moon > .5 ? .9979 : .9972, a);
+        c = mix(c, moon > .5 ? vec3(1.,.97,.86) : mix(vec3(1.), sun, .25) * 1.15, disc);
+        if (stars > 0.) {
+          vec3 q = floor(n * 95.); vec3 f = fract(n * 95.) - .5;
+          float r = h3(q);
+          c += step(.985, r) * smoothstep(.34, .0, length(f)) * stars * smoothstep(.02, .3, n.y);
+        }
+        c = mix(c, haze, hazeAmt * (1. - .45 * y));
+        gl_FragColor = vec4(c, 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(500, 24, 16), mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -10;
+  return mesh;
 }
 
 let _glow;

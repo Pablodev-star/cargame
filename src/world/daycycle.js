@@ -5,10 +5,8 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../core/rng.js';
 
 export const HOURS = { dawn: 6.2, morning: 9.5, noon: 13, evening: 17, sunset: 19.7, night: 23.5 };
-export const HOUR_LIST = [
-  ['dawn', 'Amanecer', '🌅'], ['morning', 'Mañana', '🌤️'], ['noon', 'Mediodía', '☀️'],
-  ['evening', 'Tarde', '🌇'], ['sunset', 'Atardecer', '🌆'], ['night', 'Noche', '🌙'],
-];
+/** [id, nombre]; el icono se llama igual que el id. */
+export const HOUR_LIST = [['dawn', 'Amanecer'], ['morning', 'Mañana'], ['noon', 'Mediodía'], ['evening', 'Tarde'], ['sunset', 'Atardecer'], ['night', 'Noche']];
 
 export function phaseOf(h) {
   if (h >= 5.4 && h < 7.2) return 'dawn';

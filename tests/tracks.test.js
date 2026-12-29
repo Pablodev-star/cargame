@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { dryRun } from '../src/game/sim.js';
+import { ICONS } from '../src/ui/icons.js';
+import { HOUR_LIST } from '../src/world/daycycle.js';
 import { BIOMES, BIOME_IDS } from '../src/track/biomes.js';
 import { CLEARANCE, findSqueezes } from '../src/track/generator.js';
 import { makeLayout } from '../src/track/layout.js';
@@ -39,5 +41,6 @@ test('la misma seed da siempre el mismo mapa y otra seed, otro', () => {
 });
 
 test('cada bioma define todo lo que usa el juego', () => {
-  for (const b of Object.values(BIOMES)) for (const k of ['name', 'icon', 'blurb', 'gen', 'feats', 'pal', 'rail', 'weather', 'gravity']) assert.ok(b[k] != null, `${b.id}.${k}`);
+  for (const b of Object.values(BIOMES)) for (const k of ['name', 'blurb', 'gen', 'feats', 'pal', 'rail', 'weather', 'gravity']) assert.ok(b[k] != null, `${b.id}.${k}`);
+  for (const n of [...Object.keys(BIOMES), ...HOUR_LIST.map((x) => x[0])]) assert.ok(ICONS[n], `icono ${n}`);
 });

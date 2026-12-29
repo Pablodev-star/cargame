@@ -1,5 +1,5 @@
-import '@fontsource/lilita-one/latin-400.css';
-import '@fontsource-variable/nunito/wght.css';
+import '@fontsource/bagel-fat-one/latin-400.css';
+import '@fontsource-variable/rubik/wght.css';
 import './ui/style.css';
 import { audio } from './audio/audio.js';
 import { randomSeed } from './core/rng.js';
@@ -8,38 +8,19 @@ import { Race } from './game/race.js';
 import { stage } from './game/stage.js';
 import { BIOMES, BIOME_IDS } from './track/biomes.js';
 import { makeLayout } from './track/layout.js';
-import { button, coins, confirmSheet, h, icon, seg, sheet, toast, ui, wipe } from './ui/dom.js';
+import { button, confirmSheet, field as F, h, seg, sheet, toast, ui, wait, wipe } from './ui/dom.js';
 import { editor } from './ui/editor.js';
 import { gallery } from './ui/gallery.js';
-import { shapeOf } from './ui/minimap.js';
-import { roulette } from './ui/roulette.js';
-import { showroom } from './ui/showroom.js';
-import { isNight, nextHour, phaseName } from './world/daycycle.js';
+import { draw, home, planet } from './ui/home.js';
+import { riseOf, shapeOf } from './ui/minimap.js';
+import { nextHour } from './world/daycycle.js';
+import { Planet } from './world/planet.js';
 
 const app = {
   busy: false,
 
   home() {
-    if (!(stage.cur instanceof Race && stage.cur.mode === 'demo')) {
-      const biome = save.last?.biome || 'meadow', seed = save.last?.seed || 41;
-      let L;
-      try {
-        L = makeLayout({ biome, seed, custom: save.last?.custom });
-      } catch {
-        L = makeLayout({ biome: 'meadow', seed: 41 });
-      }
-      stage.set(new Race({ layout: L, hour: save.hour, mode: 'demo', bots: 5 }));
-    }
-    audio.setMood('menu', isNight(save.hour));
-    const ph = phaseName(save.hour);
-    ui.replaceChildren(h('div.home', null,
-      h('h1.logo', { 'aria-label': 'The Car Game' }, h('span.a', null, 'The'), h('span.b', null, 'Car'), h('span.c', null, 'Game')),
-      h('div.top', null, coins(save.coins), document.fullscreenEnabled ? button(icon('full'), 'icon', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {})), { 'aria-label': 'Pantalla completa' }) : null,
-        button(icon('gear'), 'icon', () => settings(), { 'aria-label': 'Ajustes' })),
-      h('div.menu', null,
-        button([icon('play'), '¡A correr!'], 'go.play', () => app.play()),
-        h('div.row', null, button('Garaje', '', () => showroom(false, () => app.home())), button('Tienda', 'gold', () => showroom(true, () => app.home())), button('Galería', 'acc', () => gallery(app)))),
-      h('div.next', null, 'Próxima carrera', h('b', null, `${ph[2]} ${ph[1]}`))));
+    home(this, settings);
   },
 
   /** Carrera normal: mapa al azar, a la hora que marque el ciclo. */
@@ -51,11 +32,16 @@ const app = {
       const pool = BIOME_IDS.filter((b) => b !== save.last?.biome);
       const biome = fresh ? 'meadow' : pool[(Math.random() * pool.length) | 0];
       const seed = randomSeed(), hour = save.hour;
-      ui.querySelectorAll(':scope > :not(.spin)').forEach((e) => (e.style.visibility = 'hidden'));
-      const spin = roulette(biome, seed, hour, !save.seen.includes(biome));
+      if (!(stage.cur instanceof Planet)) await wipe(() => {
+        ui.replaceChildren();
+        planet();
+      });
+      const spin = draw(biome, seed, hour);
+      // Se monta la pista en cuanto el giro ya se ve en marcha.
+      await wait(120);
       const layout = makeLayout({ biome, seed });
       await spin;
-      const map = { biome, seed, hour, shape: shapeOf(layout) };
+      const map = { biome, seed, hour, shape: shapeOf(layout), rise: riseOf(layout) };
       save.hour = nextHour(save.hour);
       await wipe(() => this.launch({ layout, map, hour, mode: 'race', normal: true }));
     } finally {
@@ -70,6 +56,7 @@ const app = {
     try {
       const layout = makeLayout({ biome: m.biome, seed: m.seed, custom: m.nodes ? m : undefined });
       m.shape ||= shapeOf(layout);
+      m.rise ||= riseOf(layout);
       await wipe(() => this.launch({ layout, map: m, hour: o.hour, mode: o.mode, difficulty: o.difficulty, laps: o.laps, bots: o.mode === 'race' ? 7 : 0, custom: true, back: () => gallery(app, m.id ? 'mine' : 'seen') }));
     } finally {
       this.busy = false;
@@ -98,11 +85,7 @@ const app = {
     const race = new Race({
       ...cfg,
       onRestart: again,
-      onNext: () => {
-        ui.replaceChildren();
-        stage.cur?.resEl?.remove();
-        this.play();
-      },
+      onNext: () => this.play(),
       onExit: () => wipe(() => {
         if (cfg.back) {
           stage.set(null);
@@ -128,7 +111,6 @@ function settings() {
     fn?.();
   } });
   const vol = () => audio.volumes(s.music, s.sfx);
-  const F = (l, ...x) => h('div.field', null, h('span.lb', null, l), ...x);
   sheet('Ajustes', [
     F('Música', range('music', 0, 1, 0.05, vol)),
     F('Efectos', range('sfx', 0, 1, 0.05, () => {
@@ -145,8 +127,8 @@ function settings() {
     F('Tamaño', range('touch', 0.75, 1.35, 0.05)),
     F('Disposición', seg([[false, 'Girar a la izquierda'], [true, 'Girar a la derecha']], s.swap, (v) => set('swap', v))),
     F('Vibración', seg([[true, 'Sí'], [false, 'No']], s.shake, (v) => set('shake', v))),
-    h('p', { style: { color: 'var(--ink2)', fontSize: '13.5px' } }, 'Teclado: WASD o flechas para conducir, R para recolocarte y Esc para pausar.'),
-    canSave() ? null : h('p', { style: { color: 'var(--bad)' } }, 'Este navegador no permite guardar aquí: copia tu código de progreso antes de salir.'),
+    h('p.hint', null, 'Teclado: WASD o flechas para conducir, R para recolocarte y Esc para pausar.'),
+    canSave() ? null : h('p.hint.warn', null, 'Este navegador no permite guardar aquí: copia tu código de progreso antes de salir.'),
     F('Progreso', button('Copiar código', 'small', async () => {
       const c = exportCode();
       try {
@@ -168,7 +150,7 @@ function settings() {
 
 function loadCode() {
   const t = h('input', { type: 'text', placeholder: 'Pega aquí tu código', 'aria-label': 'Código de progreso' });
-  sheet('Cargar progreso', [h('p', null, 'Sustituirá lo que tengas ahora mismo.'), h('div.field', null, t)], (close) => [button('Cancelar', 'back', close), button('Cargar', 'go', () => {
+  sheet('Cargar progreso', [h('p', null, 'Sustituirá lo que tengas ahora mismo.'), h('div.field', null, t)], (close) => [button('Cancelar', 'line.back', close), button('Cargar', 'go', () => {
     try {
       importCode(t.value);
       close();
@@ -183,6 +165,9 @@ audio.volumes(save.settings.music, save.settings.sfx);
 for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, () => audio.unlock(), { passive: true });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
+
+// Los carteles 3D dibujan letras en un lienzo: la fuente debe estar lista antes.
+document.fonts?.load('40px "Bagel Fat One"').catch(() => {});
 
 try {
   stage.init(document.getElementById('view'));

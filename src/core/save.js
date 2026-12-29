@@ -2,7 +2,7 @@
 const KEY = 'the-car-game/v1';
 const START = () => ({
   coins: 60, cars: ['pipo', 'tacha', 'zumbi'], car: 'pipo', paint: {}, seen: [], hour: 9.5, races: 0, wins: 0,
-  last: null, maps: [], mine: [], records: {}, ghosts: {},
+  last: null, maps: [], mine: [], records: {}, ghosts: {}, goals: [],
   settings: { music: 0.7, sfx: 0.8, quality: null, cam: 1, touch: 1, swap: false, shake: true, controls: 'auto' },
 });
 
@@ -56,3 +56,6 @@ export function importCode(code) {
 
 /** Clave única de un mapa, para récords y fantasmas. */
 export const mapKey = (m) => (m.id ? 'mio:' + m.id : `${m.biome}:${m.seed}`);
+
+/** Todo lo que cambia el recorrido; el nombre y la hora no cuentan. */
+export const trackKey = (m) => JSON.stringify([m.biome, m.seed, m.nodes, m.items, m.cuts || 0, m.start || null, m.flips || []]);

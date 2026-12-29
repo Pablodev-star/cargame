@@ -34,6 +34,13 @@ function mainRoad(L, road, side, terrain) {
   const m = L.main, P = L.biome.pal, n = m.n, hw = m.hw, lim = m.lim;
   const pt = (i, lat, dy = 0) => [m.x[i] - m.tz[i] * lat, m.y[i] + dy, m.z[i] + m.tx[i] * lat];
   const cw = 1.15, W = lim + 1.4;
+  const c1 = new THREE.Color(P.road), c2 = new THREE.Color(P.road2);
+  const tar = (i, lat) => {
+    const d = lat - (L.lineOff?.[i] ?? 0), edge = Math.abs(lat) / hw;
+    const k = 1.05 - 0.2 * Math.exp(-(d * d) / 5) * (0.55 + 0.45 * Math.min(1, Math.abs(m.k[i]) * 46)) - 0.07 * edge * edge;
+    const t = 0.5 + 0.5 * Math.sin(i * 0.37) * Math.sin(i * 0.11 + 1);
+    return [(c1.r + (c2.r - c1.r) * t) * k, (c1.g + (c2.g - c1.g) * t) * k, (c1.b + (c2.b - c1.b) * t) * k];
+  };
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, s = i * m.ds;
     if (inGap(L, s)) {
@@ -43,11 +50,14 @@ function mainRoad(L, road, side, terrain) {
     }
     const strip = (a, b, color, da = 0, db = 0, jit) => road.quad(pt(i, a, da), pt(i, b, db), pt(j, b, db), pt(j, a, da), color, false, jit);
     const alt = Math.floor(i / 2) % 2;
-    const lanes = 4, step = ((hw - cw) * 2) / lanes;
+    // Asfalto con la trazada buena algo más oscura, como el caucho de verdad:
+    // quien se fija en ella aprende a tomar las curvas.
+    const lanes = 8, step = ((hw - cw) * 2) / lanes;
     for (let q = 0; q < lanes; q++) {
-      const a = -hw + cw + q * step;
-      strip(a, a + step, (q + (i >> 1)) % 2 ? P.road : P.road2, 0, 0, 0.018);
+      const a = -hw + cw + q * step, b = a + step;
+      road.quadC(pt(i, a), pt(i, b), pt(j, b), pt(j, a), tar(i, a), tar(i, b), tar(j, b), tar(j, a));
     }
+    for (const e of [-hw + cw + 0.32, hw - cw - 0.32]) road.quad(pt(i, e - 0.1, 0.02), pt(i, e + 0.1, 0.02), pt(j, e + 0.1, 0.02), pt(j, e - 0.1, 0.02), P.line);
     for (const sg of [-1, 1]) {
       const c = alt ? P.curbA : P.curbB;
       // Bordillo un pelín levantado
@@ -59,9 +69,9 @@ function mainRoad(L, road, side, terrain) {
         strip(hw, W, L.bridge[i] ? P.rail : P.verge, 0.1, 0.02);
       }
       const e = sg * W, deep = L.bridge[i] ? 1.3 : 7;
-      const a = pt(i, e), b = pt(j, e), c2 = pt(j, e * (L.bridge[i] ? 0.96 : 1.02), -deep), d = pt(i, e * (L.bridge[i] ? 0.96 : 1.02), -deep);
-      const col = L.bridge[i] ? P.post : P.rock;
-      sg > 0 ? side.quad(a, d, c2, b, col) : side.quad(a, b, c2, d, col);
+      const a = pt(i, e), b = pt(j, e), low = pt(j, e * (L.bridge[i] ? 0.96 : 1.02), -deep), d = pt(i, e * (L.bridge[i] ? 0.96 : 1.02), -deep);
+      const wall = L.bridge[i] ? P.post : P.rock;
+      sg > 0 ? side.quad(a, d, low, b, wall) : side.quad(a, b, low, d, wall);
     }
     if (L.bridge[i]) {
       side.quad(pt(i, -W * 0.96, -1.3), pt(j, -W * 0.96, -1.3), pt(j, W * 0.96, -1.3), pt(i, W * 0.96, -1.3), P.post);
