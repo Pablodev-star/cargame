@@ -395,6 +395,8 @@ export class Race {
     if (this.splitT > 0) {
       if ((this.splitT -= dt) <= 0) this.$.delta.className = '';
     } else if (this.ghostAt && c.total > 0) {
+      // Al recolocarse o ir marcha atrás hay que retroceder también en el fantasma.
+      while (this.ghostI > 0 && this.ghostAt[this.ghostI - 1] >= c.total) this.ghostI--;
       while (this.ghostI < this.ghostAt.length - 1 && this.ghostAt[this.ghostI] < c.total) this.ghostI++;
       const d = sim.time - this.ghostI / 10;
       this.$.delta.textContent = delta(d);

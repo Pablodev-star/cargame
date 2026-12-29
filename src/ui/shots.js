@@ -164,7 +164,7 @@ export function mapModel(biome, shape, rise, seed = 1) {
 
 export function mapShot(m) {
   if (!m.shape?.length) return '';
-  return shoot(`map${m.biome}${m.seed}${m.id || ''}${m.shape.length}${m.shape[0]}${m.shape[9]}`, 400, 300, () => mapModel(m.biome, m.shape, m.rise, m.seed), { fov: 25, pos: [0, 31, 38], look: [0, -0.6, 0], sun: [-5, 8, 5] });
+  return shoot(`map${m.biome}:${m.seed}:${m.shape}:${m.rise || ''}`, 400, 300, () => mapModel(m.biome, m.shape, m.rise, m.seed), { fov: 25, pos: [0, 31, 38], look: [0, -0.6, 0], sun: [-5, 8, 5] });
 }
 
 /** Pone la imagen cuando la tarjeta se ve, de una en una, para no dar tirones. */
