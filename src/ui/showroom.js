@@ -1,137 +1,152 @@
-// Expositor giratorio para el garaje y la tienda.
+// Expositor: un cartel a todo color por coche, con su nombre enorme detrás.
 import * as THREE from 'three';
 import { audio } from '../audio/audio.js';
-import { CARS, PAINTS } from '../cars/catalog.js';
-import { CAR_MAT, buildCar, disposeCar } from '../cars/models.js';
+import { CAR, CARS, PAINTS } from '../cars/catalog.js';
 import { save, store } from '../core/save.js';
 import { stage } from '../game/stage.js';
 import { CarView } from '../game/view.js';
 import { Particles } from '../world/fx.js';
 import { Kit } from '../world/kit.js';
 import { button, coins, h, icon, toast, ui } from './dom.js';
+import { carShot, lazyShot } from './shots.js';
+
+/** Fondo de color plano con franjas diagonales, como un cartel de carreras. */
+const backdrop = () => new THREE.Mesh(new THREE.SphereGeometry(80, 24, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { c: { value: new THREE.Color() } },
+  vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `uniform vec3 c; varying vec3 d;
+    void main(){
+      vec3 k = c * mix(.86, 1.1, smoothstep(-.5, .8, d.y));
+      float x = d.x + d.y * .42;
+      float a = step(-.44, x) * step(x, -.3) + step(-.27, x) * step(x, -.235) + step(.33, x) * step(x, .52);
+      k = mix(k, k * 1.18 + .045, a * step(d.z, 0.));
+      // Lo de detrás de la cámara es blanco: da brillo a la carrocería.
+      k = mix(k, vec3(1.), smoothstep(.1, .9, d.z) * .8);
+      gl_FragColor = vec4(k, 1.);
+      #include <colorspace_fragment>
+    }`,
+}));
+
+/** ¿Pide el fondo letras oscuras? */
+const light = (c) => {
+  const [r, g, b] = [16, 8, 0].map((s) => (((c >> s) & 255) / 255) ** 2.2);
+  return r * 0.2126 + g * 0.7152 + b * 0.0722 > 0.42;
+};
 
 class Room {
   constructor() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x7a63d6);
-    this.scene.fog = new THREE.Fog(0x7a63d6, 16, 42);
-    this.camera = new THREE.PerspectiveCamera(32, 1, 0.1, 120);
-    this.scene.add(new THREE.HemisphereLight(0xe9e2ff, 0x8a6ab0, 1.9));
-    const d = new THREE.DirectionalLight(0xfff1d6, 2.9);
+    this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x9a94b0, 1.7));
+    const d = new THREE.DirectionalLight(0xfff4e0, 2.7);
     d.position.set(4, 8, 6);
     d.castShadow = true;
     d.shadow.mapSize.set(1024, 1024);
-    Object.assign(d.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 });
+    Object.assign(d.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 });
     d.shadow.normalBias = 0.04;
     this.scene.add(d);
-    const k = new Kit(0.02);
-    k.cyl(3.5, 3.8, 0.5, 20, 0xffd45e, 0, -0.26);
-    k.cyl(3.1, 3.1, 0.06, 20, 0xfff3dc, 0, 0.0);
-    for (let i = 0; i < 20; i++) k.box(0.5, 0.2, 0.12, i % 2 ? 0xff8f6b : 0xffffff, Math.sin(i * 0.314) * 3.72, -0.24, Math.cos(i * 0.314) * 3.72, { ry: i * 0.314 });
+    this.back = backdrop();
+    this.scene.add(this.back);
+    const k = new Kit(0.01);
+    k.cyl(3.7, 3.7, 0.36, 40, 0xffffff, 0, -0.18);
+    for (let i = 0; i < 24; i++) k.box(0.5, 0.37, 0.14, i % 2 ? 0x141b34 : 0xffffff, Math.sin(i * 0.2618) * 3.66, -0.18, Math.cos(i * 0.2618) * 3.66, { ry: i * 0.2618 });
     this.plate = k.mesh(false);
+    this.plate.traverse((o) => (o.receiveShadow = true));
     this.scene.add(this.plate);
-    const f = new Kit(0.03);
-    f.cyl(60, 60, 0.2, 24, 0x6a54c4, 0, -0.65);
-    for (let i = 0; i < 30; i++) f.ico(0.5 + (i % 4) * 0.5, [0x8d78e6, 0x9f8cf0, 0x7460d0][i % 3], Math.sin(i * 2.4) * (8 + (i % 7) * 2.4), (i % 5) * 1.7 - 0.5, -6 - Math.abs(Math.cos(i * 2.4)) * 14);
-    this.scene.add(f.mesh(false));
-    // Mundo mínimo para reutilizar los efectos de carrera.
-    this.fake = { scene: this.scene, sky: {}, quality: 2, L: { biome: { id: 'meadow', pal: {} }, main: { hw: 9 } } };
-    this.fake.puffs = new Particles(this.scene, 160, false);
-    this.fake.sparks = new Particles(this.scene, 160, true);
-    this.fake.skids = { mark() {}, stop() {} };
+    this.cv = document.createElement('canvas');
+    this.cv.width = 1400;
+    this.cv.height = 300;
+    this.tex = new THREE.CanvasTexture(this.cv);
+    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.word = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false, toneMapped: false }));
+    this.scene.add(this.word);
+    // Mundo mínimo para reutilizar los efectos de carrera y los reflejos.
+    this.world = { scene: this.scene, sky: {}, quality: Math.max(1, stage.quality), skyMesh: this.back, L: { biome: { id: 'meadow', pal: {} }, main: { hw: 9 } } };
+    this.world.puffs = new Particles(this.scene, 220, false);
+    this.world.sparks = new Particles(this.scene, 160, true);
+    this.world.skids = { mark() {}, stop() {} };
     this.a = 0.6;
+    this.v = 0.5;
     this.pop = 0;
+    this.color = new THREE.Color(0x2fb7a6);
   }
   show(id, paint) {
     this.car?.dispose();
-    this.car = new CarView(this.fake, id, paint);
+    this.car = new CarView(this.world, id, paint);
+    this.pop = 1;
+    this.color.setHex(CAR[id].bg);
+    if (this.id !== id) this.write(CAR[id]);
+    if (!this.id) this.back.material.uniforms.c.value.copy(this.color);
+    this.id = id;
+  }
+  write({ name, color, bg }) {
+    const x = this.cv.getContext('2d');
+    x.clearRect(0, 0, 1400, 300);
+    x.font = '270px "Bagel Fat One", sans-serif';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = color === 0xffffff || light(bg) ? '#141b34' : '#fff';
+    this.len = Math.min(1, (x.measureText(name).width + 30) / 1400);
+    x.fillText(name, 700, 160, 1380);
+    this.tex.needsUpdate = true;
+    this.slide = 1;
+  }
+  confetti() {
+    for (let i = 0; i < 90; i++) this.world.puffs.add(0, 1.6, 0, { vx: (Math.random() - 0.5) * 15, vy: 4 + Math.random() * 8, vz: (Math.random() - 0.5) * 13, g: 11, s: 0.13, life: 1.8, c: [0xffcc00, 0xff4a2e, 0xffffff, 0x2f8bff, 0x19c37d][i % 5] });
     this.pop = 1;
   }
   update(dt, aspect) {
-    this.a += dt * 0.55;
-    this.pop = Math.max(0, this.pop - dt * 3.2);
+    if (!this.held) this.v += (0.45 - this.v) * (1 - Math.exp(-1.6 * dt));
+    this.a += dt * this.v;
+    this.pop = Math.max(0, this.pop - dt * 3);
+    this.slide = Math.max(0, this.slide - dt * 2.6);
+    this.back.material.uniforms.c.value.lerp(this.color, 1 - Math.exp(-9 * dt));
     const v = this.car;
     if (v) {
-      const s = 1 - this.pop * this.pop * 0.5, y = Math.abs(Math.sin(this.pop * 3.1)) * 0.7;
+      const y = Math.abs(Math.sin(this.pop * 3.1)) * 0.8;
       const st = { x: 0, y: y + 0.03, z: 0, th: this.a, vx: 0, vz: 0, vy: 0, speed: 11, vf: 9, grounded: true, slip: 0, om: 0, st: Math.sin(this.a * 2) * 0.5, lat: 0, onCut: -1, input: { gas: 1 }, id: 0 };
       v.update(st, st, 1, dt);
       v.effects(st, dt, true);
-      v.g.scale.setScalar(s);
+      v.g.scale.setScalar(1 - this.pop * this.pop * 0.4);
     }
     this.plate.rotation.y = this.a;
-    this.fake.puffs.update(dt);
-    this.fake.sparks.update(dt);
-    const tall = aspect < 1;
-    const d = tall ? 17 : 13.5;
-    this.camera.position.set(0, tall ? 4.6 : 3.7, d);
-    this.camera.lookAt(0, 0.9, 0);
-    this.camera.aspect = aspect;
-    // Desplaza la imagen para que el coche quede en el hueco libre.
-    const w = innerWidth, hh = innerHeight;
-    tall ? this.camera.setViewOffset(w, hh, 0, hh * 0.17, w, hh) : this.camera.setViewOffset(w, hh, w * 0.2, hh * 0.05, w, hh);
-    this.camera.updateProjectionMatrix();
+    this.world.puffs.update(dt, this.camera.position);
+    this.world.sparks.update(dt, this.camera.position);
+    const tall = aspect < 1, d = tall ? 27 : 15, cam = this.camera, w = innerWidth, hh = innerHeight;
+    cam.position.set(0, tall ? 4.4 : 3.3, d);
+    cam.lookAt(0, 1.3, 0);
+    cam.aspect = aspect;
+    // El nombre ocupa el ancho visible, por detrás del coche.
+    const far = d + 5, vw = 2 * far * Math.tan((15 * Math.PI) / 180) * aspect, W = Math.min((vw * 0.88) / this.len, ((vw / aspect) * 0.4) / 0.184);
+    const e = this.slide * this.slide * this.slide;
+    this.word.scale.set(W, (W * 300) / 1400, 1);
+    // Justo debajo de la barra superior, sea cual sea la pantalla.
+    const vh = vw / aspect, up = tall ? 0.15 : 0.09, mid = (tall ? 0.2 : 74 / hh) + (W * 0.092) / vh;
+    this.word.position.set(-e * vw, (0.5 - mid - up) * vh, -far).applyQuaternion(cam.quaternion).add(cam.position);
+    this.word.quaternion.copy(cam.quaternion);
+    cam.setViewOffset(w, hh, 0, hh * up, w, hh);
+    cam.updateProjectionMatrix();
   }
   dispose() {
     this.car?.dispose();
-    this.scene.traverse((o) => o.geometry?.dispose());
+    this.tex.dispose();
+    this.word.material.dispose();
+    this.back.material.dispose();
+    this.scene.traverse((o) => {
+      o.geometry?.dispose();
+      if (o.isLight) o.dispose();
+    });
   }
-}
-
-const thumbs = {};
-/** Retrato de cada coche, hecho una sola vez con el mismo renderizador. */
-function thumb(id) {
-  if (thumbs[id]) return thumbs[id];
-  const r = stage.r, W = 220, H = 148;
-  const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4, colorSpace: THREE.SRGBColorSpace });
-  const s = new THREE.Scene();
-  s.add(new THREE.HemisphereLight(0xf2ecff, 0xb09ac0, 2));
-  const d = new THREE.DirectionalLight(0xfff1d6, 2.8);
-  d.position.set(3, 6, 5);
-  s.add(d);
-  const env = CAR_MAT.envMap;
-  CAR_MAT.envMap = null;
-  CAR_MAT.needsUpdate = true;
-  const g = buildCar(id, null, false);
-  g.rotation.y = 0.7;
-  s.add(g);
-  const c = new THREE.PerspectiveCamera(26, W / H, 0.1, 50);
-  c.position.set(0, 3.3, 11.6);
-  c.lookAt(0, 1.12, 0);
-  const col = new THREE.Color(), al = r.getClearAlpha();
-  r.getClearColor(col);
-  r.setClearColor(0, 0);
-  r.setRenderTarget(rt);
-  r.clear();
-  r.render(s, c);
-  const px = new Uint8Array(W * H * 4);
-  r.readRenderTargetPixels(rt, 0, 0, W, H, px);
-  r.setRenderTarget(null);
-  r.setClearColor(col, al);
-  rt.dispose();
-  disposeCar(g);
-  CAR_MAT.envMap = env;
-  CAR_MAT.needsUpdate = true;
-  const cv = document.createElement('canvas');
-  cv.width = W;
-  cv.height = H;
-  const x = cv.getContext('2d'), im = x.createImageData(W, H);
-  // El búfer sale del revés.
-  for (let y = 0; y < H; y++) for (let q = 0; q < W; q++) {
-    const a = ((H - 1 - y) * W + q) * 4, b = (y * W + q) * 4;
-    for (let i = 0; i < 3; i++) im.data[b + i] = px[a + i];
-    im.data[b + 3] = px[a + 3];
-  }
-  x.putImageData(im, 0, 0);
-  return (thumbs[id] = cv.toDataURL());
 }
 
 export function showroom(shop, back) {
   const room = new Room();
   let sel = shop ? (CARS.find((c) => !save.cars.includes(c.id)) || CARS[0]).id : save.car;
-  const money = h('div');
-  const info = h('div.info'), grid = h('div.grid.scroll');
+  const money = h('div'), info = h('div.info'), film = h('div.film');
   const paintOf = (id) => save.paint[id] ?? null;
   const pick = (id) => {
+    if (id === sel) return;
     sel = id;
     audio.fx('click');
     if (!shop) {
@@ -144,27 +159,33 @@ export function showroom(shop, back) {
   const buy = (c) => {
     if (save.coins < c.price) {
       audio.fx('no');
-      toast(`Te faltan ${c.price - save.coins} monedas. ¡A correr!`);
-      return;
+      return toast(`Te faltan ${c.price - save.coins} monedas. ¡A correr!`);
     }
     save.coins -= c.price;
     save.cars.push(c.id);
     save.car = c.id;
     store();
     audio.fx('buy');
-    for (let i = 0; i < 46; i++) room.fake.sparks.add(0, 1.6, 0, { vx: (Math.random() - 0.5) * 13, vy: 3 + Math.random() * 7, vz: (Math.random() - 0.5) * 13, g: 12, s: 0.14, life: 1.2, c: [0xffd45e, 0xff8fb8, 0x7fb8ff, 0x7de0a5][i % 4] });
-    room.pop = 1;
+    room.confetti();
     draw();
     toast(`¡${c.name} ya es tuyo!`);
   };
+  const list = CARS.filter((q) => shop || save.cars.includes(q.id));
+  const cards = list.map((q) => {
+    const img = h('img', { alt: '', draggable: false });
+    lazyShot(img, () => carShot(q.id));
+    return h('button.card', { onclick: () => pick(q.id), style: { '--c': '#' + q.bg.toString(16).padStart(6, '0') } }, img, h('span', null, q.name), h('div.st'));
+  });
+  film.append(...cards);
   const draw = () => {
     money.replaceChildren(coins(save.coins));
-    const c = CARS.find((q) => q.id === sel), own = save.cars.includes(sel);
+    const c = CAR[sel], own = save.cars.includes(sel);
+    el.classList.toggle('light', light(c.bg));
     info.replaceChildren(...[
-      h('h1', null, c.name), h('p', null, c.desc),
-      own && !shop ? h('div.paints', null, PAINTS.map((p) => h('button' + (paintOf(sel) === p ? '.on' : ''), {
-        style: { background: p == null ? `conic-gradient(#ff8f6b,#ffd45e,#7de0a5,#7fb8ff,#b48cff,#ff8f6b)` : '#' + p.toString(16).padStart(6, '0') },
-        'aria-label': p == null ? 'Color original' : 'Pintura',
+      h('div.txt', null, h('h1', null, c.name), h('p', null, c.desc)),
+      own ? h('div.paints', { role: 'group', 'aria-label': 'Pintura' }, PAINTS.map((p, i) => h('button' + (paintOf(sel) === p ? '.on' : ''), {
+        style: { background: '#' + (p ?? c.color).toString(16).padStart(6, '0') },
+        'aria-label': i ? 'Pintura ' + i : 'Color original', 'aria-pressed': String(paintOf(sel) === p),
         onclick: () => {
           save.paint[sel] = p;
           store();
@@ -172,26 +193,46 @@ export function showroom(shop, back) {
           draw();
           room.show(sel, p);
         },
-      }))) : null,
-      shop ? (own ? button(save.car === sel ? 'Lo llevas puesto' : 'Usar este coche', 'go', () => {
+      }, i ? null : icon('undo')))) : null,
+      own ? button(save.car === sel ? [icon('check'), 'En uso'] : 'Usar este', 'go', () => {
         save.car = sel;
         store();
         draw();
-      }, { disabled: save.car === sel }) : button([h('i.coin'), String(c.price), ' Comprar'], save.coins >= c.price ? 'gold' : '', () => buy(c))) : null,
+      }, { disabled: save.car === sel }) : button([h('i.coin'), c.price.toLocaleString('es'), h('span', null, 'Comprar')], save.coins >= c.price ? 'gold' : 'poor', () => buy(c)),
     ].filter(Boolean));
-    grid.replaceChildren(...CARS.filter((q) => shop || save.cars.includes(q.id)).map((q) => {
-      const has = save.cars.includes(q.id);
-      return h('button.card' + (q.id === sel ? '.on' : ''), { onclick: () => pick(q.id) },
-        h('img', { src: thumb(q.id), alt: '' }), h('span', null, q.name),
-        shop && !has ? h('span.price', null, h('i.coin.s'), String(q.price)) : null,
-        save.car === q.id ? h('span.tag', null, 'En uso') : shop && has ? h('span.tag', { style: { background: 'var(--ink2)' } }, 'Tuyo') : null);
-    }));
+    cards.forEach((e, i) => {
+      const q = list[i], has = save.cars.includes(q.id);
+      e.classList.toggle('on', q.id === sel);
+      e.classList.toggle('no', !has);
+      e.lastChild.replaceChildren(...(save.car === q.id ? [icon('check')] : has ? [] : [h('i.coin.s'), String(q.price)]));
+    });
+    const on = cards[list.findIndex((q) => q.id === sel)];
+    requestAnimationFrame(() => film.scrollTo({ left: on.offsetLeft - film.clientWidth / 2 + on.offsetWidth / 2, behavior: 'smooth' }));
   };
-  const el = h('div.screen.show', null,
+  const area = h('div.turn', { 'aria-hidden': 'true' });
+  let px = null;
+  area.addEventListener('pointerdown', (e) => {
+    area.setPointerCapture(e.pointerId);
+    px = e.clientX;
+    room.held = true;
+    room.v = 0;
+  });
+  area.addEventListener('pointermove', (e) => {
+    if (px == null) return;
+    room.a += (e.clientX - px) * 0.011;
+    room.v = (e.clientX - px) * 0.35;
+    px = e.clientX;
+  });
+  for (const t of ['pointerup', 'pointercancel']) area.addEventListener(t, () => {
+    px = null;
+    room.held = false;
+  });
+  const el = h('div.screen.show', null, area,
     h('div.bar', null, button(icon('back'), 'icon.back', back, { 'aria-label': 'Volver' }), h('h2', null, shop ? 'Tienda' : 'Garaje'), money),
-    info, h('div.panel.side', null, grid));
-  draw();
+    info, film);
+  film.addEventListener('wheel', (e) => (film.scrollLeft += e.deltaY), { passive: true });
   ui.replaceChildren(el);
-  stage.set(room);
+  draw();
   room.show(sel, paintOf(sel));
+  stage.set(room);
 }

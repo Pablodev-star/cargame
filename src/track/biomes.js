@@ -3,7 +3,7 @@
 
 export const BIOMES = {
   meadow: {
-    id: 'meadow', name: 'Pradera Brisa', icon: '🌼', level: 1,
+    id: 'meadow', name: 'Pradera Brisa', level: 1,
     blurb: 'Curvas amables, colinas suaves y ovejas despistadas.',
     gen: { cell: 66, cells: [22, 26], jitter: 9, cross: [0, 1], hill: 9, freq: 0.006, hw: 9.5, verge: 3 },
     feats: { gaps: [0, 1], gapLen: 13, ramps: [2, 4], density: 0.7, shortcuts: [0, 2],
@@ -16,7 +16,7 @@ export const BIOMES = {
     rail: 'fence', liquidLevel: null, tint: 0xffffff,
   },
   desert: {
-    id: 'desert', name: 'Cañón Cobre', icon: '🌵', level: 2,
+    id: 'desert', name: 'Cañón Cobre', level: 2,
     blurb: 'Muchos giros, arenas movedizas y atajos por los pueblos.',
     gen: { cell: 58, cells: [28, 34], jitter: 7, cross: [0, 1], hill: 13, freq: 0.008, hw: 8.7, verge: 2.6 },
     feats: { gaps: [0, 1], gapLen: 13, ramps: [0, 2], density: 0.8, shortcuts: [1, 3],
@@ -29,7 +29,7 @@ export const BIOMES = {
     rail: 'wall', liquidLevel: null, tint: 0xfff0dc,
   },
   volcano: {
-    id: 'volcano', name: 'Boca de Brasa', icon: '🌋', level: 3,
+    id: 'volcano', name: 'Boca de Brasa', level: 3,
     blurb: 'Puentes sobre la lava, saltos y géiseres con ritmo.',
     gen: { cell: 64, cells: [24, 28], jitter: 8, cross: [1, 2], hill: 14, freq: 0.008, hw: 8.8, verge: 1.8 },
     feats: { gaps: [2, 4], gapLen: 15, ramps: [1, 2], density: 0.6, shortcuts: [0, 1],
@@ -42,7 +42,7 @@ export const BIOMES = {
     rail: 'beam', liquidLevel: 0.2, tint: 0xffd9c4,
   },
   snow: {
-    id: 'snow', name: 'Pico Merengue', icon: '❄️', level: 2,
+    id: 'snow', name: 'Pico Merengue', level: 2,
     blurb: 'Placas de hielo donde el derrape no se acaba nunca.',
     gen: { cell: 66, cells: [22, 27], jitter: 9, cross: [0, 1], hill: 17, freq: 0.007, hw: 9.2, verge: 2.8 },
     feats: { gaps: [0, 2], gapLen: 13, ramps: [2, 4], density: 0.7, shortcuts: [0, 2],
@@ -55,7 +55,7 @@ export const BIOMES = {
     rail: 'fence', liquidLevel: null, tint: 0xeef6ff,
   },
   coast: {
-    id: 'coast', name: 'Bahía Papaya', icon: '🏝️', level: 1,
+    id: 'coast', name: 'Bahía Papaya', level: 1,
     blurb: 'Pasarelas sobre el mar, charcos y palmeras.',
     gen: { cell: 68, cells: [21, 25], jitter: 11, cross: [0, 2], hill: 7, freq: 0.007, hw: 9.4, verge: 2.6 },
     feats: { gaps: [1, 2], gapLen: 14, ramps: [2, 4], density: 0.7, shortcuts: [0, 2],
@@ -68,7 +68,7 @@ export const BIOMES = {
     rail: 'beam', liquidLevel: 1.1, tint: 0xffffff,
   },
   jungle: {
-    id: 'jungle', name: 'Selva Tambor', icon: '🌿', level: 3,
+    id: 'jungle', name: 'Selva Tambor', level: 3,
     blurb: 'Estrecha, embarrada y llena de senderos secretos.',
     gen: { cell: 58, cells: [27, 32], jitter: 9, cross: [1, 2], hill: 13, freq: 0.009, hw: 8.3, verge: 2.4 },
     feats: { gaps: [0, 2], gapLen: 13, ramps: [1, 3], density: 0.8, shortcuts: [2, 3],
@@ -81,7 +81,7 @@ export const BIOMES = {
     rail: 'fence', liquidLevel: 0, tint: 0xeaffea,
   },
   city: {
-    id: 'city', name: 'Neón Distrito 9', icon: '🌃', level: 2,
+    id: 'city', name: 'Neón Distrito 9', level: 2,
     blurb: 'Esquinas en ángulo recto, callejones y barreras móviles.',
     gen: { cell: 62, cells: [24, 30], jitter: 0, cross: [1, 2], hill: 5, freq: 0.005, hw: 9.2, verge: 2 },
     feats: { gaps: [0, 1], gapLen: 13, ramps: [2, 3], density: 0.85, shortcuts: [1, 3],
@@ -94,7 +94,7 @@ export const BIOMES = {
     rail: 'neon', liquidLevel: null, tint: 0xf0ecff,
   },
   sky: {
-    id: 'sky', name: 'Islas Algodón', icon: '☁️', level: 3,
+    id: 'sky', name: 'Islas Algodón', level: 3,
     blurb: 'Islas flotantes, grandes desniveles y saltos al vacío.',
     gen: { cell: 70, cells: [21, 26], jitter: 10, cross: [1, 2], hill: 20, freq: 0.006, hw: 9, verge: 2.4 },
     feats: { gaps: [3, 5], gapLen: 16, ramps: [2, 3], density: 0.5, shortcuts: [0, 2],
@@ -107,7 +107,7 @@ export const BIOMES = {
     rail: 'beam', liquidLevel: null, floating: true, tint: 0xfff6ff,
   },
   moon: {
-    id: 'moon', name: 'Luna Queso', icon: '🌙', level: 2,
+    id: 'moon', name: 'Luna Queso', level: 2,
     blurb: 'Poca gravedad: cada bache es un salto eterno.',
     gen: { cell: 72, cells: [20, 24], jitter: 11, cross: [0, 2], hill: 15, freq: 0.008, hw: 9.8, verge: 3.2 },
     feats: { gaps: [1, 3], gapLen: 26, ramps: [3, 5], density: 0.55, shortcuts: [0, 2],

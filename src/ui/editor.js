@@ -2,20 +2,31 @@
 // alturas, se colocan objetos y se prueba. Avisa de lo que no funcionaría.
 import { audio } from '../audio/audio.js';
 import { randomSeed } from '../core/rng.js';
-import { save, store } from '../core/save.js';
+import { save, store, trackKey } from '../core/save.js';
 import { stage } from '../game/stage.js';
 import { BIOMES, BIOME_IDS, ITEMS, MOVERS, PATCHES } from '../track/biomes.js';
 import { makeLayout } from '../track/layout.js';
 import { Ribbon } from '../track/ribbon.js';
 import { validateMap } from '../track/validate.js';
 import { HOURS, HOUR_LIST, phaseOf } from '../world/daycycle.js';
-import { button, confirmSheet, h, icon, seg, sheet, toast, ui, wipe } from './dom.js';
+import { button, confirmSheet, field, h, icon, seg, sheet, toast, ui, wipe } from './dom.js';
 import { bgOf, gallery } from './gallery.js';
-import { shapeOf } from './minimap.js';
+import { riseOf, shapeOf } from './minimap.js';
+import { itemShot } from './shots.js';
 
-const EMOJI = { cone: '🔶', tire: '🛞', barrel: '🛢️', crate: '📦', hay: '🌾', pot: '🏺', snowball: '⚪', snowman: '⛄', buoy: '🛟', log: '🪵', balloon: '🎈', cheese: '🧀', barrier: '🚧', rock: '🪨', ramp: '⏫', gap: '🕳️', sheep: '🐑', tumbleweed: '🌀', roller: '🔴', crab: '🦀', gate: '🚧', geyser: '⛲', quicksand: '🟠', mud: '🟤', ice: '🧊', puddle: '💧', lava: '🔥', cloud: '☁️', dust: '🟡' };
 const nameOf = (t) => (t === 'ramp' ? 'Rampa' : t === 'gap' ? 'Salto' : t.startsWith('patch:') ? PATCHES[t.slice(6)].name : t.startsWith('mover:') ? MOVERS[t.slice(6)].name : ITEMS[t].name);
-const emojiOf = (t) => EMOJI[t.replace(/^\w+:/, '')] || '❔';
+// Fotos de los objetos para el lienzo; se cargan según hacen falta.
+const pics = new Map();
+const picOf = (t, biome, ready) => {
+  const key = t + biome;
+  if (!pics.has(key)) {
+    const i = new Image();
+    i.onload = ready;
+    i.src = itemShot(t, biome);
+    pics.set(key, i);
+  }
+  return pics.get(key);
+};
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 
 /** Convierte un mapa por seed en uno editable. */
@@ -132,7 +143,7 @@ export function editor(app, src) {
         x.stroke();
       };
       const lim = b.gen.hw + b.gen.verge;
-      line(0, pts.length, '#2b235655', lim * 2 + 4);
+      line(0, pts.length, '#141b3455', lim * 2 + 4);
       line(0, pts.length, hex(P.curbB), b.gen.hw * 2 + 1.5);
       line(0, pts.length, hex(P.road), b.gen.hw * 2 - 2);
       for (const sc of result.layout?.shortcuts || []) {
@@ -144,7 +155,7 @@ export function editor(app, src) {
       }
       // El tramo de arriba se pinta encima en cada cruce
       for (const c of result.shape.crossings) {
-        line(c.over - 7, c.over + 7, '#2b2356', lim * 2 + 5);
+        line(c.over - 7, c.over + 7, '#141b34', lim * 2 + 5);
         line(c.over - 7, c.over + 7, hex(P.curbA), b.gen.hw * 2 + 1.5);
         line(c.over - 7, c.over + 7, hex(P.road), b.gen.hw * 2 - 2);
       }
@@ -167,7 +178,7 @@ export function editor(app, src) {
       x.translate(sx, sy);
       x.rotate(an);
       for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) {
-        x.fillStyle = (i + j) % 2 ? '#fff' : '#ef5b5b';
+        x.fillStyle = (i + j) % 2 ? '#fff' : '#ff4a2e';
         x.fillRect((j - 1) * R * 0.25, -R + (i * R) / 4, R * 0.25, R / 4);
       }
       x.restore();
@@ -188,11 +199,10 @@ export function editor(app, src) {
       const [sx, sy] = S(it.x, it.z), on = tool === 'items' && i === sel, r = Math.max(9, 3.6 * k);
       x.beginPath();
       x.arc(sx, sy, r + (on ? 4 : 0), 0, 7);
-      x.fillStyle = on ? b.pal.accent : '#fff8ea';
+      x.fillStyle = on ? b.pal.accent : '#ffffff';
       x.fill();
-      x.font = `${r * 1.25}px sans-serif`;
-      x.fillStyle = '#2b2356';
-      x.fillText(emojiOf(it.type), sx, sy + 1);
+      const im = picOf(it.type, map.biome, draw), q = r * 0.95;
+      if (im.complete && im.naturalWidth) x.drawImage(im, sx - q, sy - q, q * 2, q * 2);
     });
     if (tool === 'nodes') map.nodes.forEach((q, i) => {
       const [sx, sy] = S(q.x, q.z);
@@ -201,11 +211,11 @@ export function editor(app, src) {
       x.fillStyle = i === sel ? b.pal.accent : '#fff';
       x.fill();
       x.lineWidth = 3;
-      x.strokeStyle = '#2b2356';
+      x.strokeStyle = '#141b34';
       x.stroke();
       if (q.h) {
-        x.font = '800 12px sans-serif';
-        x.fillStyle = '#2b2356';
+        x.font = '700 13px "Rubik Variable", sans-serif';
+        x.fillStyle = '#141b34';
         x.fillText((q.h > 0 ? '+' : '') + q.h, sx, sy - 20);
       }
     });
@@ -213,13 +223,13 @@ export function editor(app, src) {
       const [sx, sy] = S(c.x, c.z);
       x.beginPath();
       x.arc(sx, sy, 16, 0, 7);
-      x.fillStyle = '#ffc93d';
+      x.fillStyle = '#ffcc00';
       x.fill();
       x.lineWidth = 3;
-      x.strokeStyle = '#2b2356';
+      x.strokeStyle = '#141b34';
       x.stroke();
-      x.font = '800 17px sans-serif';
-      x.fillStyle = '#2b2356';
+      x.font = '800 18px sans-serif';
+      x.fillStyle = '#141b34';
       x.fillText('⇅', sx, sy + 1);
     }
     for (const p of result.problems) if (p.x != null) {
@@ -227,7 +237,7 @@ export function editor(app, src) {
       x.beginPath();
       x.arc(sx, sy, r, 0, 7);
       x.lineWidth = 5;
-      x.strokeStyle = p.level === 'error' ? '#ef5b5b' : '#ffc93d';
+      x.strokeStyle = p.level === 'error' ? '#ff4a2e' : '#ffcc00';
       x.stroke();
     }
   }
@@ -265,7 +275,7 @@ export function editor(app, src) {
     const b = BIOMES[map.biome];
     let kids = [];
     if (tool === 'items') {
-      if (sel >= 0) kids = [h('span.pill', { style: { background: 'var(--ink)', color: '#fff', alignSelf: 'center' } }, nameOf(map.items[sel].type)), button('Quitar', 'bad.small', () => {
+      if (sel >= 0) kids = [h('span.chip', null, nameOf(map.items[sel].type)), button('Quitar', 'bad.small', () => {
         push();
         map.items.splice(sel, 1);
         sel = -1;
@@ -278,7 +288,7 @@ export function editor(app, src) {
       })];
       else {
         const types = ['ramp', 'gap', ...new Set([...b.feats.items.map((i) => i[0]), 'cone', 'tire', 'crate', 'rock']), ...b.feats.patches.map((p) => 'patch:' + p[0]), ...b.feats.movers.map((m) => 'mover:' + m[0])];
-        kids = types.map((t) => button(`${emojiOf(t)} ${nameOf(t)}`, 'small' + (brush === t ? '.on' : ''), () => {
+        kids = types.map((t) => button([h('img', { src: itemShot(t, map.biome), alt: '' }), h('span', null, nameOf(t))], 'obj' + (brush === t ? '.on' : ''), () => {
           brush = t;
           drawPal();
         }));
@@ -537,12 +547,14 @@ export function editor(app, src) {
     const m = clean();
     m.id = original?.id || map.id || 'm' + Date.now().toString(36);
     map.id = m.id;
-    m.shape = result.shape ? shapeOf({ main: new Ribbon(result.shape.points, true, 1, 1) }) : [];
+    const line = result.shape && { main: new Ribbon(result.shape.points, true, 1, 1) };
+    m.shape = line ? shapeOf(line) : [];
+    m.rise = line ? riseOf(line) : [];
     m.ok = !result.problems.some((p) => p.level === 'error');
     const i = save.mine.findIndex((q) => q.id === m.id);
     if (i >= 0) {
-      // Si cambia el trazado, los récords viejos ya no valen.
-      if (JSON.stringify([save.mine[i].nodes, save.mine[i].items]) !== JSON.stringify([m.nodes, m.items])) {
+      // Si cambia algo que afecte a la pista, los récords viejos ya no valen.
+      if (trackKey(save.mine[i]) !== trackKey(m)) {
         delete save.records['mio:' + m.id];
         delete save.ghosts['mio:' + m.id];
       }
@@ -556,10 +568,10 @@ export function editor(app, src) {
     if (blocked()) return;
     const o = { bots: 7, difficulty: 'normal', laps: 1 };
     sheet('Probar el mapa', [
-      h('div.field', null, h('span.lb', null, 'Rivales'), seg([[7, 'Con bots'], [0, 'Solo']], 7, (v) => (o.bots = v))),
-      h('div.field', null, h('span.lb', null, 'Dificultad'), seg([['easy', 'Fácil'], ['normal', 'Normal'], ['hard', 'Difícil']], 'normal', (v) => (o.difficulty = v))),
-      h('div.field', null, h('span.lb', null, 'Vueltas'), seg([[1, '1'], [3, '3']], 1, (v) => (o.laps = v))),
-    ], (close) => [button('Cancelar', 'back', close), button([icon('play'), 'Probar'], 'go', () => {
+      field('Rivales', seg([[7, 'Con bots'], [0, 'Solo']], 7, (v) => (o.bots = v))),
+      field('Dificultad', seg([['easy', 'Fácil'], ['normal', 'Normal'], ['hard', 'Difícil']], 'normal', (v) => (o.difficulty = v))),
+      field('Vueltas', seg([[1, '1'], [3, '3']], 1, (v) => (o.laps = v))),
+    ], (close) => [button('Cancelar', 'line.back', close), button([icon('play'), 'Probar'], 'go', () => {
       close();
       const m = clean(), was = dirty;
       wipe(() => app.launch({ layout: makeLayout({ biome: m.biome, seed: m.seed, custom: m }), map: m, hour: m.hour, mode: 'test', ...o, back: () => {
@@ -571,7 +583,7 @@ export function editor(app, src) {
     })]);
   };
   const props = () => sheet('Ajustes del mapa', [
-    h('div.field', null, h('span.lb', null, 'Mundo'), seg(known.map((b) => [b, `${BIOMES[b].icon} ${BIOMES[b].name}`]), map.biome, (v) => {
+    field('Mundo', seg(known.map((b) => [b, BIOMES[b].name, b]), map.biome, (v) => {
       push();
       map.biome = v;
       el.style.setProperty('--g', bgOf(v));
@@ -584,22 +596,22 @@ export function editor(app, src) {
       rebuild();
       drawPal();
     })),
-    h('div.field', null, h('span.lb', null, 'Hora'), seg(HOUR_LIST.map(([id, n, i]) => [id, `${i} ${n}`]), phaseOf(map.hour), (v) => {
+    field('Hora', seg(HOUR_LIST.map(([id, n]) => [id, n, id]), phaseOf(map.hour), (v) => {
       map.hour = HOURS[v];
       dirty = true;
     })),
-    h('div.field', null, h('span.lb', null, 'Atajos'), seg([[0, 'Ninguno'], [1, 'Hasta 1'], [2, 'Hasta 2'], [3, 'Hasta 3']], map.cuts || 0, (v) => {
+    field('Atajos', seg([[0, 'Ninguno'], [1, 'Hasta 1'], [2, 'Hasta 2'], [3, 'Hasta 3']], map.cuts || 0, (v) => {
       push();
       map.cuts = v;
       rebuild();
     })),
-    h('div.field', null, h('span.lb', null, 'Objetos'), button('Rellenar al azar', 'small', () => {
+    field('Objetos', button('Rellenar al azar', 'small', () => {
       if (!result.shape) return toast('Primero dibuja un circuito');
       push();
       scatter();
       rebuild();
       toast('Objetos colocados');
-    }), button('Quitar todos', 'small.bad', () => {
+    }), button('Quitar todos', 'small.line.bad', () => {
       push();
       map.items = [];
       rebuild();

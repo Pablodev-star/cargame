@@ -44,6 +44,24 @@ export class Kit {
     this.tri(a, b, c, col, glow);
     this.tri(a, c, d, col, glow);
   }
+  /** Cuadrilátero con un color por esquina: degradados suaves sobre malla facetada. */
+  quadC(a, b, c, d, ca, cb, cc, cd) {
+    this.p.push(...a, ...b, ...c, ...a, ...c, ...d);
+    this.c.push(...ca, ...cb, ...cc, ...ca, ...cc, ...cd);
+  }
+  /** Copia otro kit ya transformado. `paint` permite teñir cada color. */
+  stamp(src, m, paint) {
+    for (const [p, c, P, K] of [[src.p, src.c, this.p, this.c], [src.gp, src.gc, this.gp, this.gc]]) {
+      for (let i = 0; i < p.length; i += 3) {
+        V.set(p[i], p[i + 1], p[i + 2]).applyMatrix4(m);
+        P.push(V.x, V.y, V.z);
+        // Más oscuro junto al suelo: asienta las piezas sin calcular sombras.
+        const k = P === this.p ? 0.74 + 0.26 * Math.min(1, Math.max(0, p[i + 1]) / 2.2) : 1;
+        K.push(c[i] * k, c[i + 1] * k, c[i + 2] * k);
+      }
+    }
+    return this;
+  }
   /** Viga entre dos puntos con sección w × h. */
   beam(a, b, w, h, color, glow = false) {
     const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1;
@@ -154,7 +172,32 @@ export class Kit {
   }
 }
 
+/** Reloj compartido del viento. */
+export const WIND = { value: 0 };
+const windy = new THREE.MeshLambertMaterial({ vertexColors: true });
+windy.onBeforeCompile = (s) => {
+  s.uniforms.wind = WIND;
+  s.vertexShader = 'uniform float wind;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    #ifdef USE_INSTANCING
+      float up = max(0., transformed.y - .5); up = min(up * up, 60.) * .0042;
+      vec3 ip = instanceMatrix[3].xyz;
+      transformed.x += (sin(wind * 1.5 + ip.x * .09 + ip.z * .05) + .4 * sin(wind * 3.7 + ip.z * .3)) * up;
+      transformed.z += sin(wind * 1.2 + ip.z * .08) * up * .7;
+    #endif`);
+};
+
+/** Sombreado de contacto para piezas instanciadas. */
+export function groundShade(g, h = 2.4, dark = 0.7) {
+  const p = g.attributes.position, c = g.attributes.color;
+  for (let i = 0; i < p.count; i++) {
+    const k = dark + (1 - dark) * Math.min(1, Math.max(0, p.getY(i)) / h);
+    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
+  }
+  return g;
+}
+
 export const MAT = {
+  windy,
   solid: new THREE.MeshLambertMaterial({ vertexColors: true }),
   double: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),

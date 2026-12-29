@@ -1,5 +1,6 @@
 // Ayudas mínimas para construir la interfaz.
 import { audio } from '../audio/audio.js';
+import { ICONS } from './icons.js';
 
 export const ui = document.getElementById('ui');
 
@@ -31,42 +32,46 @@ export function button(label, cls, fn, props = {}) {
   }, ...(Array.isArray(label) ? label : [label]));
 }
 
-const P = {
-  play: 'M7 4.5v15l13-7.5z', back: 'M14.5 4 6.5 12l8 8 2.3-2.3L11 12l5.8-5.7z', pause: 'M6 4.5h4.5v15H6zM13.5 4.5H18v15h-4.5z',
-  up: 'M12 3.5 21 16.5l-9-3.6-9 3.6z', down: 'M12 20.5 3 7.5l9 3.6 9-3.6z', left: 'M3.5 12 16.5 3l-3.6 9 3.6 9z', right: 'M20.5 12 7.5 21l3.6-9-3.6-9z',
-  pen: 'M4 20l1-5L15.5 4.5l4 4L9 19zM3 21h18v1.6H3z', dots: 'M5 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm14-6a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm0 12a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM7 11l10-5M7 13l10 5',
-  cone: 'M10.5 3h3l5 15H21v3H3v-3h2.5z', undo: 'M9 4 3.5 9.5 9 15v-3.6h5a3.3 3.3 0 0 1 0 6.6H8v3h6a6.3 6.3 0 0 0 0-12.6H9z', gear: 'M10 2h4l.6 3 2.2 1.2 2.8-1 2 3.5L19.300 11v2l2.300 2.300-2 3.500-2.800-1L14.600 19l-.6 3h-4l-.6-3-2.200-1.200-2.800 1-2-3.500L4.700 13v-2L2.400 8.700l2-3.500 2.800 1L9.400 5zM12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z',
-  plus: 'M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z', minus: 'M4 10h16v4H4z', flag: 'M5 3h2v18H5zM8 4h12l-3 4 3 4H8z', full: 'M4 4h6v3H7v3H4zM14 4h6v6h-3V7h-3zM4 14h3v3h3v3H4zM17 14h3v6h-6v-3h3z',
-};
-export const icon = (n) => h('span', { style: { display: 'contents' }, html: `<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true">${n === 'dots' ? `<path d="${P[n]}" stroke="currentColor" stroke-width="1.6"/>` : `<path d="${P[n]}"/>`}</svg>` });
+export const icon = (n) => h('span.ic', { html: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${ICONS[n]}</svg>` });
+
+/** Medalla: 1 bronce, 2 plata, 3 oro. */
+export const medal = (n) => h('span.medal.m' + n, { role: 'img', 'aria-label': ['', 'Bronce', 'Plata', 'Oro'][n], html: '<svg viewBox="0 0 40 48"><path d="M8 2h10l5 16H13zM32 2H22l-5 16h10z" fill="#ff4a2e"/><path d="M18 2h4l3 9-5 7-5-7z" fill="#c9301a"/><circle cx="20" cy="31" r="15" class="a"/><circle cx="20" cy="31" r="10.500" class="b"/><path d="M20 23.500l2.300 4.700 5.100.700-3.700 3.600.900 5.100-4.600-2.400-4.600 2.400.9-5.100-3.700-3.600 5.100-.700z" class="a"/></svg>' });
 
 export function seg(options, value, fn) {
   const box = h('div.seg');
-  const draw = (v) => box.replaceChildren(...options.map(([id, label]) => h('button', {
+  const draw = (v) => box.replaceChildren(...options.map(([id, label, ic]) => h('button', {
     className: id === v ? 'on' : '', 'aria-pressed': String(id === v),
     onclick: () => {
       audio.fx('click');
       draw(id);
       fn(id);
     },
-  }, label)));
+  }, ic ? icon(ic) : null, label)));
   draw(value);
   return box;
 }
 
+export const field = (label, ...kids) => h('div.field', null, h('span.lb', null, label), ...kids);
+
 export function sheet(title, body, foot, onclose) {
   const close = () => {
-    veil.remove();
+    removeEventListener('keydown', esc);
+    veil.classList.add('out');
+    setTimeout(() => veil.remove(), 160);
     onclose?.();
   };
+  const esc = (e) => e.code === 'Escape' && veil.isConnected && close();
   const veil = h('div.veil', { onclick: (e) => e.target === veil && close() },
-    h('div.panel.sheet', { role: 'dialog', 'aria-label': title }, h('h2', null, title), h('div.scroll', null, body), h('div.foot', null, foot(close))));
+    h('div.sheet', { role: 'dialog', 'aria-label': title },
+      h('div.head', null, h('h2', null, title), button(icon('close'), 'icon.ghost.back', close, { 'aria-label': 'Cerrar' })),
+      h('div.scroll', null, body), h('div.foot', null, foot(close))));
+  addEventListener('keydown', esc);
   ui.append(veil);
   return close;
 }
 
 export function confirmSheet(title, text, yes, fn) {
-  sheet(title, h('p', null, text), (close) => [button('Cancelar', 'back', close), button(yes, 'bad', () => {
+  sheet(title, h('p', null, text), (close) => [button('Cancelar', 'line.back', close), button(yes, 'bad', () => {
     close();
     fn();
   })]);
@@ -79,23 +84,29 @@ export function toast(text) {
   setTimeout(() => t.remove(), 2600);
 }
 
-export const coins = (n) => h('div.coins', null, h('i.coin'), h('span', null, String(n)));
+export const coins = (n) => h('div.coins', { 'aria-label': `${n} monedas` }, h('i.coin'), h('span', null, n.toLocaleString('es')));
 
 export function fmt(t) {
   if (t == null || !isFinite(t)) return '–';
   const c = Math.round(t * 100), m = Math.floor(c / 6000), s = Math.floor(c / 100) % 60;
   return `${m}:${String(s).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`;
 }
+export const delta = (d) => (d < 0 ? '−' : '+') + Math.abs(d).toFixed(2).replace('.', ',');
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Cortinilla circular entre escenas. */
+/** Cortinilla de franjas entre escenas. */
 export async function wipe(fn) {
   const w = document.getElementById('wipe');
-  w.classList.add('on');
+  if (!w.children.length) w.append(h('i'), h('i'), h('i'), h('i'));
+  w.className = 'in';
   audio.fx('whoosh');
-  await wait(380);
-  await fn();
-  await wait(60);
-  w.classList.remove('on');
+  await wait(430);
+  try {
+    await fn();
+  } finally {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    w.className = 'out';
+    setTimeout(() => w.className === 'out' && (w.className = ''), 520);
+  }
 }

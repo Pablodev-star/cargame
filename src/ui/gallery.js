@@ -5,60 +5,64 @@ import { mapKey, save, store } from '../core/save.js';
 import { stage } from '../game/stage.js';
 import { BIOMES, BIOME_IDS } from '../track/biomes.js';
 import { HOURS, HOUR_LIST, phaseOf } from '../world/daycycle.js';
-import { button, coins, confirmSheet, fmt, h, icon, seg, sheet, toast, ui } from './dom.js';
-import { shapeSvg } from './minimap.js';
+import { button, coins, confirmSheet, field, fmt, h, icon, medal, seg, sheet, toast, ui } from './dom.js';
+import { lazyShot, mapShot } from './shots.js';
 
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
-export const bgOf = (b) => `linear-gradient(160deg, ${hex(BIOMES[b].pal.ground[2])}, ${hex(BIOMES[b].pal.ground[1])})`;
-const MEDAL = ['', '🥉', '🥈', '🥇'];
+/** Fondo del editor: el suelo del mundo. */
+export const bgOf = (b) => hex(BIOMES[b].pal.ground[1]);
+const shot = (m) => lazyShot(h('img.dio', { alt: '', draggable: false }), () => mapShot(m));
 
 export function gallery(app, tab = 'seen') {
   stage.set(null);
   const list = h('div.maps.scroll');
   const tabs = h('div.tabs');
   const draw = () => {
-    tabs.replaceChildren(...[['seen', `Descubiertos (${save.maps.length})`], ['mine', `Mis mapas (${save.mine.length})`]].map(([id, t]) => h('button' + (id === tab ? '.on' : ''), {
+    tabs.replaceChildren(...[['seen', 'Descubiertos', save.maps.length], ['mine', 'Mis mapas', save.mine.length]].map(([id, t, n]) => h('button' + (id === tab ? '.on' : ''), {
+      'aria-pressed': String(id === tab),
       onclick: () => {
         tab = id;
         audio.fx('click');
         draw();
       },
-    }, t)));
+    }, t, h('small', null, String(n)))));
     const maps = tab === 'seen' ? [...save.maps].reverse() : [...save.mine].reverse();
     list.replaceChildren(...(maps.length ? maps.map((m) => card(m, () => detail(app, m, draw))) : [h('div.empty', null, tab === 'seen'
       ? 'Aquí se guardan los mapas que vas jugando. Corre tu primera carrera para estrenarla.'
       : 'Todavía no has creado ningún mapa. Dibuja uno con el editor: solo tienes que trazar el circuito con el dedo.')]));
   };
   draw();
+  const known = BIOME_IDS.filter((b) => b === 'meadow' || save.seen.includes(b));
   ui.replaceChildren(h('div.screen.solid', null,
     h('div.bar', null, button(icon('back'), 'icon.back', () => app.home(), { 'aria-label': 'Volver' }), h('h2', null, 'Galería'), coins(save.coins)),
-    h('div.bar', { style: { flexWrap: 'wrap' } }, tabs, h('span', { style: { flex: 1 } }),
-      button([icon('plus'), 'Crear mapa'], 'go.small', () => app.edit()), button('Carrera a medida', 'acc.small', () => custom(app))),
+    h('div.bar.sub', null, tabs,
+      h('div.worlds', { role: 'img', 'aria-label': `${known.length} de ${BIOME_IDS.length} mundos descubiertos` }, BIOME_IDS.map((b) => h('i' + (known.includes(b) ? '.on' : ''), { style: { '--c': BIOMES[b].pal.accent } }, icon(known.includes(b) ? b : 'lock')))),
+      button([icon('plus'), 'Crear mapa'], 'go', () => app.edit()), button([icon('dice'), 'A medida'], 'ink', () => custom(app))),
     list));
 }
 
 function card(m, fn) {
   const rec = save.records[mapKey(m)] || {}, b = BIOMES[m.biome];
-  return h('button.map', { onclick: () => {
+  return h('button.map', { style: { '--c': b.pal.accent }, onclick: () => {
     audio.fx('click');
     fn();
   } },
-    h('div.pic', { style: { '--g': bgOf(m.biome) }, html: shapeSvg(m.shape) }, h('i', null, b.icon), h('em', null, MEDAL[rec.medal || 0])),
-    h('div.t', null, h('b', null, m.name || b.name), h('small', null, m.id ? b.name : 'Seed ' + m.seed), h('br'), h('small', null, rec.lap ? 'Mejor vuelta ' + fmt(rec.lap) : 'Sin tiempo aún')));
+    shot(m), rec.medal ? medal(rec.medal) : null,
+    h('div.t', null, h('b', null, icon(b.id), h('span', null, m.name || b.name)), h('small', null, h('span', null, m.id ? (m.ok ? b.name : 'Borrador') : 'Seed ' + m.seed), h('em', null, rec.lap ? fmt(rec.lap) : 'Sin tiempo'))));
 }
 
-const hourSeg = (v, fn) => seg(HOUR_LIST.map(([id, n, i]) => [id, `${i} ${n}`]), v, fn);
+const hourSeg = (v, fn) => seg(HOUR_LIST.map(([id, n]) => [id, n, id]), v, fn);
 const modeFields = (o) => {
-  const diff = h('div.field', null, h('span.lb', null, 'Rivales'), seg([['easy', 'Fácil'], ['normal', 'Normal'], ['hard', 'Difícil']], o.difficulty, (v) => (o.difficulty = v)));
+  const diff = field('Rivales', seg([['easy', 'Fácil'], ['normal', 'Normal'], ['hard', 'Difícil']], o.difficulty, (v) => (o.difficulty = v)));
   const vis = () => (diff.style.display = o.mode === 'race' ? '' : 'none');
   vis();
   return [
-    h('div.field', null, h('span.lb', null, 'Modo'), seg([['race', 'Carrera'], ['trial', 'Contrarreloj']], o.mode, (v) => {
+    field('Modo', seg([['race', 'Carrera'], ['trial', 'Contrarreloj']], o.mode, (v) => {
       o.mode = v;
       vis();
     })),
     diff,
-    h('div.field', null, h('span.lb', null, 'Vueltas'), seg([[1, '1'], [2, '2'], [3, '3'], [5, '5']], o.laps, (v) => (o.laps = v))),
+    field('Vueltas', seg([[1, '1'], [2, '2'], [3, '3'], [5, '5']], o.laps, (v) => (o.laps = v))),
   ];
 };
 
@@ -66,9 +70,9 @@ function detail(app, m, redraw) {
   const o = { mode: 'trial', difficulty: 'normal', laps: 3, hour: phaseOf(m.hour) };
   const rec = save.records[mapKey(m)] || {}, b = BIOMES[m.biome];
   sheet(m.name || b.name, [
-    h('div.map', { style: { boxShadow: 'none', flexShrink: 0 } }, h('div.pic', { style: { '--g': bgOf(m.biome), height: '130px' }, html: shapeSvg(m.shape) })),
-    h('div.field', null, h('span.lb', null, 'Récords'), h('span', null, `Vuelta ${fmt(rec.lap)} · 3 vueltas ${fmt(rec.time3)} ${MEDAL[rec.medal || 0]}`)),
-    h('div.field', null, h('span.lb', null, 'Seed'), h('span', { style: { userSelect: 'text' } }, String(m.seed)), button('Copiar', 'small', async () => {
+    h('div.hero', { style: { '--c': b.pal.accent } }, shot(m), rec.medal ? medal(rec.medal) : null,
+      h('dl', null, h('dt', null, 'Mejor vuelta'), h('dd', null, fmt(rec.lap)), h('dt', null, '3 vueltas'), h('dd', null, fmt(rec.time3)))),
+    field('Seed', h('span.sel', null, String(m.seed)), button('Copiar', 'small.line', async () => {
       try {
         await navigator.clipboard.writeText(String(m.seed));
         toast('Seed copiada');
@@ -77,9 +81,9 @@ function detail(app, m, redraw) {
       }
     })),
     ...modeFields(o),
-    h('div.field', null, h('span.lb', null, 'Hora'), hourSeg(o.hour, (v) => (o.hour = v))),
+    field('Hora', hourSeg(o.hour, (v) => (o.hour = v))),
   ], (close) => [
-    m.id ? button('Borrar', 'bad', () => {
+    m.id ? button([icon('bin'), 'Borrar'], 'line.bad', () => {
       close();
       confirmSheet('¿Borrar este mapa?', `«${m.name}» y sus récords desaparecerán para siempre.`, 'Borrar', () => {
         save.mine = save.mine.filter((q) => q !== m);
@@ -89,7 +93,7 @@ function detail(app, m, redraw) {
         redraw();
       });
     }) : null,
-    button(m.id ? 'Editar' : 'Editar una copia', '', () => {
+    button([icon('pen'), m.id ? 'Editar' : 'Editar una copia'], 'line', () => {
       close();
       app.edit(m);
     }),
@@ -105,13 +109,21 @@ function custom(app) {
   const known = BIOME_IDS.filter((b) => b === 'meadow' || save.seen.includes(b));
   const o = { mode: 'race', difficulty: 'normal', laps: 3, hour: 'noon', biome: known[0] };
   const inp = h('input', { type: 'text', maxLength: 24, value: String(randomSeed()), 'aria-label': 'Seed', autocomplete: 'off' });
+  const tiles = BIOME_IDS.map((b) => {
+    const ok = known.includes(b);
+    return h('button' + (b === o.biome ? '.on' : ''), { disabled: !ok, style: { '--c': BIOMES[b].pal.accent }, onclick: (e) => {
+      audio.fx('click');
+      o.biome = b;
+      tiles.forEach((q) => q.classList.toggle('on', q === e.currentTarget));
+    } }, icon(ok ? b : 'lock'), h('span', null, ok ? BIOMES[b].name : '???'));
+  });
   sheet('Carrera a medida', [
-    h('div.field', null, h('span.lb', null, 'Mapa'), seg(known.map((b) => [b, `${BIOMES[b].icon} ${BIOMES[b].name}`]), o.biome, (v) => (o.biome = v))),
-    known.length < BIOME_IDS.length ? h('p', { style: { color: 'var(--ink2)', fontSize: '13px' } }, `Te quedan ${BIOME_IDS.length - known.length} mundos por descubrir jugando carreras.`) : null,
-    h('div.field', null, h('span.lb', null, 'Seed'), inp, button('Al azar', 'small', () => (inp.value = randomSeed()))),
+    h('div.pick', { role: 'group', 'aria-label': 'Mundo' }, tiles),
+    known.length < BIOME_IDS.length ? h('p.hint', null, `Te quedan ${BIOME_IDS.length - known.length} mundos por descubrir jugando carreras.`) : null,
+    field('Seed', inp, button([icon('dice'), 'Al azar'], 'small.line', () => (inp.value = randomSeed()))),
     ...modeFields(o),
-    h('div.field', null, h('span.lb', null, 'Hora'), hourSeg(o.hour, (v) => (o.hour = v))),
-  ].filter(Boolean), (close) => [button('Cancelar', 'back', close), button([icon('play'), 'Correr'], 'go', () => {
+    field('Hora', hourSeg(o.hour, (v) => (o.hour = v))),
+  ].filter(Boolean), (close) => [button('Cancelar', 'line.back', close), button([icon('play'), 'Correr'], 'go', () => {
     close();
     const seed = parseSeed(inp.value);
     const old = save.maps.find((m) => m.biome === o.biome && m.seed === seed);

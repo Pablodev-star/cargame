@@ -49,7 +49,7 @@ export class MiniMap {
     const x = this.c.getContext('2d'), d = this.d;
     x.clearRect(0, 0, this.c.width, this.c.height);
     x.lineJoin = x.lineCap = 'round';
-    for (const [w, c, c2] of [[9, '#2b2356', '#2b2356'], [5, '#fff8ea', '#ffd45e']]) {
+    for (const [w, c, c2] of [[10, '#141b34', '#141b34'], [5.5, '#ffffff', '#ffcc00']]) {
       this.L.shortcuts.forEach((sc, k) => {
         this.path(sc.ribbon, this.cuts[k]);
         x.lineWidth = (w - 1.5) * d;
@@ -63,7 +63,7 @@ export class MiniMap {
     }
     const m = this.L.main, sx = m.x[0] * this.k + this.ox, sz = m.z[0] * this.k + this.oz;
     x.lineWidth = 3 * d;
-    x.strokeStyle = '#ef5b5b';
+    x.strokeStyle = '#ff4a2e';
     x.beginPath();
     x.moveTo(sx + m.tz[0] * 5 * d, sz - m.tx[0] * 5 * d);
     x.lineTo(sx - m.tz[0] * 5 * d, sz + m.tx[0] * 5 * d);
@@ -75,7 +75,7 @@ export class MiniMap {
       x.fillStyle = colors(c);
       x.fill();
       x.lineWidth = (mine ? 2.5 : 1.4) * d;
-      x.strokeStyle = mine ? '#fff' : '#2b2356';
+      x.strokeStyle = mine ? '#fff' : '#141b34';
       x.stroke();
     }
   }
@@ -87,17 +87,11 @@ export function shapeOf(L) {
   for (let i = 0; i < m.n; i += 6) out.push(Math.round(m.x[i]), Math.round(m.z[i]));
   return out;
 }
-export function shapeSvg(shape) {
-  if (!shape?.length) return '';
-  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, d = '';
-  for (let i = 0; i < shape.length; i += 2) {
-    const x = shape[i], z = shape[i + 1];
-    x0 = Math.min(x0, x);
-    x1 = Math.max(x1, x);
-    z0 = Math.min(z0, z);
-    z1 = Math.max(z1, z);
-    d += (i ? 'L' : 'M') + x + ' ' + z;
-  }
-  const p = 26, w = x1 - x0 + 2 * p, hh = z1 - z0 + 2 * p, s = Math.max(w, hh) / 100;
-  return `<svg viewBox="${x0 - p} ${z0 - p} ${w} ${hh}" fill="none" stroke-linejoin="round" aria-hidden="true"><path d="${d}Z" stroke="#2b2356" stroke-width="${8.5 * s}"/><path d="${d}Z" stroke="#fff8ea" stroke-width="${4.6 * s}"/><circle cx="${shape[0]}" cy="${shape[1]}" r="${4.4 * s}" fill="#ef5b5b" stroke="#2b2356" stroke-width="${1.6 * s}"/></svg>`;
+/** Alturas del circuito en los mismos puntos, para la maqueta. */
+export function riseOf(L) {
+  const m = L.main, out = [];
+  let low = Infinity;
+  for (let i = 0; i < m.n; i++) low = Math.min(low, m.y[i]);
+  for (let i = 0; i < m.n; i += 6) out.push(Math.round(m.y[i] - low));
+  return out;
 }

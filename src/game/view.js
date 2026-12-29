@@ -114,6 +114,11 @@ export class CarView {
         w.puffs.add(x, car.y + 0.3, z, { vx: car.vx * 0.16 + (Math.random() - 0.5) * 2, vy: 1.1 + Math.random() * 0.8, vz: car.vz * 0.16 + (Math.random() - 0.5) * 2, s: 0.2, grow: 0.42, life: 0.5, c: DUST[w.L.biome.id], drag: 1 });
       }
     }
+    // Chispas de adorno en los derrapes largos: tres colores según lo que aguantas.
+    if (this.tier && sliding && Math.random() < dt * 46) {
+      const sg = Math.random() < 0.5 ? -1 : 1;
+      w.sparks.add(car.x - fx * 1.4 + rx * sg, car.y + 0.25, car.z - fz * 1.4 + rz * sg, { vx: car.vx * 0.25 + (Math.random() - 0.5) * 7, vy: 2 + Math.random() * 4, vz: car.vz * 0.25 + (Math.random() - 0.5) * 7, g: 15, s: 0.13 + this.tier * 0.03, life: 0.4, c: [0, 0x5ad1ff, 0xffb52e, 0xff4fa3][this.tier] });
+    }
     if (car.patch && sp > 5 && Math.random() < dt * 45) {
       const c = { quicksand: 0xe0a85a, mud: 0x6e4e30, ice: 0xeafaff, puddle: 0x9be3f7, lava: 0xffb52e, cloud: 0xffffff, dust: 0xe3cc7a }[car.patch];
       (car.patch === 'lava' ? w.sparks : w.puffs).add(car.x - fx + (Math.random() - 0.5) * 2, car.y + 0.2, car.z - fz + (Math.random() - 0.5) * 2, { vx: (Math.random() - 0.5) * 7 + car.vx * 0.3, vy: 4 + Math.random() * 4, vz: (Math.random() - 0.5) * 7 + car.vz * 0.3, g: 18, s: 0.24, life: 0.6, c });
