@@ -45,6 +45,8 @@ npm run build    # deja el juego entero en dist/index.html
 
 `dist/index.html` es un único archivo sin dependencias externas: se puede subir a cualquier alojamiento estático.
 
+GitHub Pages se publica solo al cambiar `main` (`.github/workflows/pages.yml`). En el repositorio, **Settings → Pages → Source** debe estar en **GitHub Actions**.
+
 | Carpeta | Contenido |
 | --- | --- |
 | `src/track` | Generador, mundos, cintas de pista y validador |
